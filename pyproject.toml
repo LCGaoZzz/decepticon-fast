@@ -1,0 +1,34 @@
+[build-system]
+requires = ["maturin>=1.5,<2"]
+build-backend = "maturin"
+
+[project]
+name = "decepticon-fast"
+version = "0.1.0"
+description = "Fast Python/Rust reimplementation of the DECEPTICONx signature matrix builders (BayesPrism_base / Monocle3_base / MuSiC2_base), bit-exact against the R semantics"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "decepticon-fast contributors" }]
+keywords = ["deconvolution", "signature-matrix", "single-cell", "bulk-RNA-seq"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+dependencies = [
+    "numpy>=1.24",
+    "pandas>=1.5",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[tool.maturin]
+python-source = "python"
+module-name = "decepticon_fast._native"
+features = ["pyo3/extension-module"]
+include = [
+    "python/decepticon_fast/data/genelist.hs.new.txt",
+    "python/decepticon_fast/data/gencode.v22.broad.category.txt",
+]

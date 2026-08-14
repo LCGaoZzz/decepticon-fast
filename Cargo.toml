@@ -1,0 +1,22 @@
+[package]
+name = "decepticon-fast"
+version = "0.1.0"
+edition = "2021"
+description = "Rust/pyo3 native extension for decepticon-fast (DECEPTICONx signature matrix builders)"
+publish = false
+
+[lib]
+name = "decepticon_fast_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.23", features = ["extension-module"] }
+numpy = "0.23"
+ndarray = "0.16"
+rayon = "1.10"
+rustc-hash = "2"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

@@ -1,0 +1,28 @@
+Bundled data notice
+===================
+
+This package bundles two annotation tables taken from the BayesPrism R
+package (https://github.com/Danko-Lab/BayesPrism), directory
+BayesPrism/inst/extdata/:
+
+  - python/decepticon_fast/data/genelist.hs.new.txt
+  - python/decepticon_fast/data/gencode.v22.broad.category.txt
+
+The BayesPrism repository does not ship a LICENSE file; its DESCRIPTION
+declares "License: GPL-2 | GPL-3". These two data files are redistributed
+under those terms (GPL-2 | GPL-3, at your option). The package code
+everything else) is MIT (see LICENSE).
+
+If you redistribute this package, keep this notice and the GPL attribution
+for the two data files intact.
+
+Related software whose algorithms this package reimplements (and whose
+papers/packages should be cited when you use this tool in publications):
+
+  - DECEPTICONx  https://github.com/Hao-Zou-lab/DECEPTICONx
+  - BayesPrism   https://github.com/Danko-Lab/BayesPrism
+    Chu et al., Nature Cancer 3:503-518 (2022)
+  - monocle3     https://github.com/cole-trapnell-lab/monocle3
+  - MuSiC / MuSiC2  https://github.com/xuranw/MuSiC
+  - InstaPrism (methodological precedent for fast C++ reimplementation of
+    BayesPrism)  https://github.com/humengying0907/InstaPrism

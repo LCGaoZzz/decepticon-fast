@@ -1,0 +1,21 @@
+# Rust / maturin build artifacts
+/target/
+**/*.rs.bk
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.venv/
+venv/
+
+# Benchmark data (regenerable via make_test_data / benchmarks/bench.py)
+*.npz
+
+# OS / editor
+.DS_Store
+Thumbs.db
