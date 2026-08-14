@@ -860,21 +860,25 @@ fn music2_impl(
     markers: Option<Vec<String>>,
     ph: &mut Phases,
 ) -> (Vec<f64>, Vec<String>, Vec<String>) {
-    let (g_n, c_n) = (xm.g, xm.c);
-    let (bg_n, s_n) = (bkm.g, bkm.c);
+    let s_n = bkm.c;
 
     // gene_all = intersect(rownames(bulk), rownames(sc)) in bulk order;
     // bulk.gene = rowMeans != 0; optional intersect with marker list
-    let sc_set: FxHashSet<&str> = sc_genes.iter().map(|g| g.as_str()).collect();
+    let sc_positions: FxHashMap<&str, usize> = sc_genes
+        .iter()
+        .enumerate()
+        .map(|(index, gene)| (gene.as_str(), index))
+        .collect();
     ph.mark("sc_set");
     let marker_set: Option<FxHashSet<&str>> = markers
         .as_ref()
         .map(|m| m.iter().map(|x| x.as_str()).collect());
-    let mut sc_markers: FxHashSet<&str> = FxHashSet::default();
+    let mut ids: Vec<String> = Vec::new();
+    let mut ids_idx: Vec<usize> = Vec::new();
     for (gi, g) in bk_genes.iter().enumerate() {
-        if !sc_set.contains(g.as_str()) {
+        let Some(&sc_index) = sc_positions.get(g.as_str()) else {
             continue;
-        }
+        };
         let mut acc = 0.0f64;
         for s in 0..s_n {
             acc += bkm.at(gi, s);
@@ -885,21 +889,14 @@ fn music2_impl(
                 Some(ms) => ms.contains(g.as_str()),
             };
             if in_markers {
-                sc_markers.insert(g.as_str());
+                ids.push(g.clone());
+                ids_idx.push(sc_index);
             }
         }
     }
     ph.mark("bulk_rowmeans");
 
-    // ids: markers in ORIGINAL sc row order
-    let mut ids: Vec<String> = Vec::new();
-    let mut ids_idx: Vec<usize> = Vec::new();
-    for (g, name) in sc_genes.iter().enumerate() {
-        if sc_markers.contains(name.as_str()) {
-            ids_idx.push(g);
-            ids.push(name.clone());
-        }
-    }
+    // ids already follow bulk order, matching R intersect(markers, sc genes).
     ph.mark("ids_gather");
 
     let (codes, uniq) = codes_first_appearance(labels);
@@ -930,21 +927,15 @@ fn music2_impl(
             }
         })
         .collect();
-    let valid: Vec<f64> = s_vec.into_iter().filter(|v| !v.is_nan()).collect();
-    let m_s = if valid.is_empty() {
-        f64::NAN
-    } else {
-        valid.iter().sum::<f64>() / valid.len() as f64
-    };
     ph.mark("s_means");
 
-    // D = M_theta * M_S for the marker rows only (same divisions as the
-    // reference's full computation; numerators are exact integer sums)
+    // D = M_theta * M.S with one M.S value per cell type.  Because the R
+    // wrapper sets samples == clusters this is exactly the per-type raw mean.
     let mut d = collapse(xm, Some(&ids_idx), &codes, k, None);
     ph.mark("collapse_kernel");
     d.par_chunks_mut(k).for_each(|row| {
         for t in 0..k {
-            row[t] = row[t] / totals[t] * m_s;
+            row[t] = row[t] / totals[t] * s_vec[t];
         }
     });
     ph.mark("scale_out");
@@ -1555,10 +1546,10 @@ fn music2_v2<'py>(
 
     let xm = Mat::new(sc_vals.as_array());
     let bkm = Mat::new(bk_vals.as_array());
-    let (bg_n, s_n) = (bkm.g, bkm.c);
+    let s_n = bkm.c;
 
-    // ---- marker selection: bulk order intersect sc, rowMeans != 0,
-    // optional marker list, then gather in ORIGINAL sc row order.
+    // ---- marker selection in bulk order: intersect sc, rowMeans != 0,
+    // optional marker list. R intersect() preserves this order.
     // Cached only for the markers=None path (the DECEPTICONx default).
     let sel_key = (sc_genes.as_ptr() as usize, bkm.d.as_ptr() as usize, bk_genes.as_ptr() as usize);
     let ids_idx_cached: Option<Arc<Vec<usize>>> = if markers.is_none() {
@@ -1570,15 +1561,19 @@ fn music2_v2<'py>(
     let ids_idx = match ids_idx_cached {
         Some(v) => v,
         None => {
-            let sc_set: FxHashSet<&str> = sc_strs.iter().map(|g| g.as_str()).collect();
+            let sc_positions: FxHashMap<&str, usize> = sc_strs
+                .iter()
+                .enumerate()
+                .map(|(index, gene)| (gene.as_str(), index))
+                .collect();
             let marker_set: Option<FxHashSet<&str>> = markers
                 .as_ref()
                 .map(|m| m.iter().map(|x| x.as_str()).collect());
-            let mut sc_markers: FxHashSet<&str> = FxHashSet::default();
+            let mut idx: Vec<usize> = Vec::new();
             for (gi, g) in bk_strs.iter().enumerate() {
-                if !sc_set.contains(g.as_str()) {
+                let Some(&sc_index) = sc_positions.get(g.as_str()) else {
                     continue;
-                }
+                };
                 let mut acc = 0.0f64;
                 for s in 0..s_n {
                     acc += bkm.at(gi, s);
@@ -1589,14 +1584,8 @@ fn music2_v2<'py>(
                         Some(ms) => ms.contains(g.as_str()),
                     };
                     if in_markers {
-                        sc_markers.insert(g.as_str());
+                        idx.push(sc_index);
                     }
-                }
-            }
-            let mut idx: Vec<usize> = Vec::new();
-            for (g, name) in sc_strs.iter().enumerate() {
-                if sc_markers.contains(name.as_str()) {
-                    idx.push(g);
                 }
             }
             let v = Arc::new(idx);
@@ -1646,17 +1635,10 @@ fn music2_v2<'py>(
                 }
             })
             .collect();
-        let valid: Vec<f64> = s_vec.into_iter().filter(|v| !v.is_nan()).collect();
-        let m_s = if valid.is_empty() {
-            f64::NAN
-        } else {
-            valid.iter().sum::<f64>() / valid.len() as f64
-        };
-
         let mut d = collapse(&xm, Some(&ids_idx), &codes, k, None);
         d.par_chunks_mut(k).for_each(|row| {
             for t in 0..k {
-                row[t] = row[t] / totals[t] * m_s;
+                row[t] = row[t] / totals[t] * s_vec[t];
             }
         });
         (d, uniq)
@@ -2235,7 +2217,7 @@ fn music2_v3<'py>(
 
     let xm = Mat::new(sc_vals.as_array());
     let bkm = Mat::new(bk_vals.as_array());
-    let (bg_n, s_n) = (bkm.g, bkm.c);
+    let s_n = bkm.c;
 
     // ---- f32 resident matrix (guard inside); None => v2 f64 path
     let f32src = f32_cache_get(py, &sc_vals, &xm);
@@ -2252,15 +2234,19 @@ fn music2_v3<'py>(
     let ids_idx = match ids_idx_cached {
         Some(v) => v,
         None => {
-            let sc_set: FxHashSet<&str> = sc_strs.iter().map(|g| g.as_str()).collect();
+            let sc_positions: FxHashMap<&str, usize> = sc_strs
+                .iter()
+                .enumerate()
+                .map(|(index, gene)| (gene.as_str(), index))
+                .collect();
             let marker_set: Option<FxHashSet<&str>> = markers
                 .as_ref()
                 .map(|m| m.iter().map(|x| x.as_str()).collect());
-            let mut sc_markers: FxHashSet<&str> = FxHashSet::default();
+            let mut idx: Vec<usize> = Vec::new();
             for (gi, g) in bk_strs.iter().enumerate() {
-                if !sc_set.contains(g.as_str()) {
+                let Some(&sc_index) = sc_positions.get(g.as_str()) else {
                     continue;
-                }
+                };
                 let mut acc = 0.0f64;
                 for s in 0..s_n {
                     acc += bkm.at(gi, s);
@@ -2271,14 +2257,8 @@ fn music2_v3<'py>(
                         Some(ms) => ms.contains(g.as_str()),
                     };
                     if in_markers {
-                        sc_markers.insert(g.as_str());
+                        idx.push(sc_index);
                     }
-                }
-            }
-            let mut idx: Vec<usize> = Vec::new();
-            for (g, name) in sc_strs.iter().enumerate() {
-                if sc_markers.contains(name.as_str()) {
-                    idx.push(g);
                 }
             }
             let v = Arc::new(idx);
@@ -2332,20 +2312,13 @@ fn music2_v3<'py>(
                 }
             })
             .collect();
-        let valid: Vec<f64> = s_vec.into_iter().filter(|v| !v.is_nan()).collect();
-        let m_s = if valid.is_empty() {
-            f64::NAN
-        } else {
-            valid.iter().sum::<f64>() / valid.len() as f64
-        };
-
         let mut d = match &f32src {
             Some((d32, _)) => collapse_f32(d32, xm.g, xm.c, Some(&ids_idx), &codes, k, None),
             None => collapse(&xm, Some(&ids_idx), &codes, k, None),
         };
         d.par_chunks_mut(k).for_each(|row| {
             for t in 0..k {
-                row[t] = row[t] / totals[t] * m_s;
+                row[t] = row[t] / totals[t] * s_vec[t];
             }
         });
         (d, uniq)
