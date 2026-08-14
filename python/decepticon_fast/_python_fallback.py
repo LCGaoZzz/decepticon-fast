@@ -19,11 +19,9 @@ Behavioural details preserved on purpose:
   Monocle3 = sorted (R as.factor level order)
 - select.gene.type matches raw symbols, first match in gencode table wins
 - norm.to.one pseudo.min floor of 1e-8 with the all-nonzero-row exception
-- MuSiC2 M.S is a SCALAR (mean of per-type mean library sizes, nanmean over
-  types); the marker subset keeps the ORIGINAL sc row order. NOTE: this
-  matches the DECEPTICONx MuSiC2_base wrapper (R source), NOT the shipped
-  signature-matrix txt files, whose per-type column sums vary with type
-  (they match the full MuSiC music_basis per-type cell sizes).
+- MuSiC2 keeps one M.S value per cell type and restores marker rows in bulk
+  order.  With the wrapper's ``samples == clusters`` labels this reduces
+  algebraically to per-cell-type mean raw expression, matching the R source.
 
 Differences from the naive reference port are NON-semantic only:
 - Annotation tables (genelist.<species>.new.txt + gencode.v22.broad.category.txt)
@@ -223,11 +221,11 @@ def music2_base(sc, bulk, cell_type_labels, expr_low=20, markers=None):
     sc_markers = gene_all[bulk_gene_mask] if markers is None else \
         pd.Index(gene_all[bulk_gene_mask]).intersection(pd.Index(markers))
 
-    # ids in ORIGINAL sc row order (strictly increasing positions)
+    # R intersect(markers, rownames(sc)) preserves the first argument, so
+    # marker rows remain in bulk order rather than reverting to sc order.
     sc_ix = pd.Index(sc.index)
-    ids_mask = sc_ix.isin(set(sc_markers))
-    ids = sc_ix[ids_mask]
-    ids_idx = np.flatnonzero(ids_mask)
+    ids = pd.Index(sc_markers)
+    ids_idx = sc_ix.get_indexer(ids)
 
     X = sc.to_numpy(dtype=np.float64)
     order, counts, starts = _type_segments(codes, k)
@@ -241,6 +239,5 @@ def music2_base(sc, bulk, cell_type_labels, expr_low=20, markers=None):
     M_theta = sums / totals
     S = totals / counts
     S = np.where(S == 0, np.nan, S)
-    M_S = np.nanmean(S)
-    D = M_theta * M_S
+    D = M_theta * S
     return pd.DataFrame(D, index=ids, columns=pd.Index(uniq))

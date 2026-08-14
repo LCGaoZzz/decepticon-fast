@@ -106,9 +106,10 @@ order), unlike the other two methods.
 
 `gene_all = intersect(rownames(bulk), rownames(sc))` in bulk order; markers
 are the genes with nonzero bulk row-means (optionally intersected with
-`markers`), gathered in **original sc row order**; `M.S` is a **scalar**
-(nanmean of per-type mean library sizes); `D = M_theta * M.S`. See *Known
-semantic finding* below.
+`markers`) and kept in **bulk row order**. `M.S` remains a vector with one
+value per cell type; because the DECEPTICONx wrapper sets
+`samples == clusters`, `D = M_theta * M.S` is exactly the per-cell-type mean
+raw expression.
 
 ### Utilities
 
@@ -193,7 +194,7 @@ total, and (rust backend) the f32-path usage counters.
   structural anchors: BayesPrism columns sum to 1 with the `1e-8`
   `pseudo.min` floor; monocle3 columns sum to the geometric-mean library
   size `exp(mean(log T_j))` — an identity of the size-factor construction;
-  MuSiC2 columns sum to `M.S * marker_fraction` per type.
+  MuSiC2 columns sum to `M.S[type] * marker_fraction[type]`.
 - The rust f32 fast path stores the resident sc matrix as **f32** — only
   after a guard proves every element is an integer with `|v| < 2^24`
   (exactly representable in f32), so widening back to f64 is elementwise
@@ -214,15 +215,14 @@ annotation cache). If you mutate an input in place and call again, call
 `clear_caches()` first. Reassigning variables to new objects is always safe
 (old entries just age out of the cap).
 
-## Known semantic finding: shipped MuSiC2 matrices vs the MuSiC2_base wrapper
+## MuSiC2 wrapper semantics
 
-The signature matrix files shipped in the DECEPTICONx repository for
-MuSiC2 do **not** match the repository's own `MuSiC2_base` wrapper
-semantics: the shipped files have per-type column sums that *vary with the
-type* (consistent with the full MuSiC `music_basis` per-type cell sizes),
-while the wrapper applies a single scalar `M.S` to every type. This package
-implements the **wrapper** (i.e. the R source code of `MuSiC2_base`), which
-is what a re-run of the pipeline reproduces.
+The DECEPTICONx wrapper sets `samples <- clusters`. Its `S` object therefore
+retains one library-size value per cell type; `colMeans(S)` does not collapse
+those values to one scalar. Multiplying `M.theta` by that vector reduces
+algebraically to per-cell-type mean raw expression. Marker rows follow the
+bulk matrix because base R `intersect(markers, rownames(sc))` preserves its
+first argument.
 
 ## Monocle3 dead code
 

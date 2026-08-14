@@ -83,8 +83,7 @@ def test_monocle3_anchor(data_S, outputs):
 
 
 def test_music2_anchor(data_S, outputs):
-    """MuSiC2 column sums equal the SCALAR M.S times the per-type marker
-    fraction (wrapper semantics: scalar M.S, not per-type cell sizes)."""
+    """MuSiC2 column sums use the R wrapper's per-type M.S values."""
     sc, labels, bulk = data_S
     mu = outputs["package"]["music2"]
     D = mu.to_numpy()
@@ -94,12 +93,45 @@ def test_music2_anchor(data_S, outputs):
     per_type_n = {c: int(np.asarray(labels_ix == c).sum()) for c in mu.columns}
     S_vec = np.array([per_type_sum[c] / per_type_n[c] for c in mu.columns])
     S_vec = np.where(S_vec == 0, np.nan, S_vec)
-    M_S = np.nanmean(S_vec)
     marker_mask = sc.index.isin(mu.index)
     for k, ct in enumerate(mu.columns):
         mask = np.asarray(labels_ix == ct)
         frac = X[np.ix_(marker_mask, mask)].sum() / X[:, mask].sum()
-        expect = M_S * frac
+        expect = S_vec[k] * frac
         got = D[:, k].sum()
         assert abs(got - expect) <= 1e-8 * max(1.0, abs(expect)), \
             f"{ct}: colsum {got!r} != M.S*marker_frac {expect!r}"
+
+
+def test_music2_is_per_type_raw_mean_in_bulk_order():
+    sc = pd.DataFrame(
+        {
+            "a1": [2.0, 4.0, 20.0],
+            "a2": [4.0, 8.0, 40.0],
+            "b1": [10.0, 0.0, 100.0],
+            "b2": [20.0, 2.0, 200.0],
+        },
+        index=["g1", "g2", "remainder"],
+    )
+    bulk = pd.DataFrame(
+        {"s1": [1.0, 3.0], "s2": [2.0, 4.0]},
+        index=["g2", "g1"],
+    )
+    labels = pd.Series(
+        ["A", "A", "B", "B"], index=sc.columns, dtype="object"
+    )
+
+    result = pkg.music2_base(sc, bulk, labels)
+    marker_result = pkg.music2_base(
+        sc, bulk, labels, markers=["g1", "g2"]
+    )
+
+    assert result.index.tolist() == ["g2", "g1"]
+    assert result.columns.tolist() == ["A", "B"]
+    np.testing.assert_allclose(
+        result.to_numpy(),
+        [[6.0, 1.0], [3.0, 15.0]],
+        rtol=0,
+        atol=1e-14,
+    )
+    pd.testing.assert_frame_equal(marker_result, result)
