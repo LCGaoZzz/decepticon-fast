@@ -41,8 +41,9 @@ Building from source requires Python >= 3.11 plus the
 in automatically.
 
 **Prebuilt wheel (Windows, CPython 3.11):** grab
-`decepticon_fast-0.1.0-cp311-cp311-win_amd64.whl` from the repository
-artifacts and install it directly — it bundles the compiled Rust extension
+`decepticon_fast-0.1.0-cp311-cp311-win_amd64.whl` from the
+[latest release](https://github.com/LCGaoZzz/decepticon-fast/releases/latest)
+and install it directly — it bundles the compiled Rust extension
 and the annotation tables, so no external data setup is needed:
 
 ```bash
